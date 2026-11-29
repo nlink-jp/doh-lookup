@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,12 @@ import (
 type fakeClient struct{}
 
 func (fakeClient) Query(p doh.Provider, name, rrType string, cd bool) (*doh.Response, error) {
+	switch name {
+	case "down.example":
+		return nil, errors.New("doh: resolver unreachable")
+	case "gone.example":
+		return &doh.Response{Provider: p.Name, Endpoint: p.Endpoint, Name: name, Type: rrType, Status: 3, StatusText: "NXDOMAIN"}, nil
+	}
 	return &doh.Response{
 		Provider: p.Name, Endpoint: p.Endpoint, Name: name, Type: rrType,
 		Status: 0, StatusText: "NOERROR", Authenticated: true,
@@ -76,7 +83,7 @@ func TestTheHandlersArgumentChecksNameTheArgument(t *testing.T) {
 		{`{"query":"bad host"}`, "query", "invalid input: control or whitespace character in input"},
 		{`{"query":""}`, "query", "provide 'query' (a domain name or IP address)"},
 		{`{"query":"example.com","provider":"quad9"}`, "provider", `unknown DoH provider "quad9" (supported: cloudflare, google)`},
-		{`{"query":"example.com","types":["A","BOGUS"]}`, "types", ""},
+		{`{"query":"example.com","types":["A","BOGUS"]}`, "types", `unknown record type "BOGUS" (supported: ` + strings.Join(doh.SupportedTypes(), ", ") + `)`},
 	} {
 		te := toolErr(t, open(t, testServerEngine(t)), "lookup", c.args)
 		if te.Code != mcptool.CodeInvalidArguments || te.Details["argument"] != c.argument || (c.message != "" && te.Message != c.message) {
@@ -88,7 +95,49 @@ func TestTheHandlersArgumentChecksNameTheArgument(t *testing.T) {
 		t.Errorf("an IP with an unknown type was refused: %s", text)
 	}
 	// A missing query is mcptool's missing_argument.
-	if te := toolErr(t, open(t, testServerEngine(t)), "lookup", `{}`); te.Code != mcptool.CodeMissingArgument || te.Details["argument"] != "query" {
+	if te := toolErr(t, open(t, testServerEngine(t)), "lookup", `{}`); te.Code != mcptool.CodeMissingArgument || te.Details["argument"] != "query" || te.Message != `missing required argument "query"` {
 		t.Errorf("no query: %+v", te)
+	}
+}
+
+// The client that opens the server receives the instructions — the hint that
+// points it at get_usage.
+func TestOpeningCarriesTheInstructions(t *testing.T) {
+	if got := open(t, testServerEngine(t)).Instructions(); got != Instructions {
+		t.Errorf("instructions = %q, want the package's Instructions", got)
+	}
+}
+
+// A resolver that cannot be reached is network_error, with the engine's own
+// message; a name that does not exist is an answer (status NXDOMAIN), not an
+// error.
+func TestNetworkErrorAndNXDOMAIN(t *testing.T) {
+	cl := open(t, testServerEngine(t))
+	te := toolErr(t, cl, "lookup", `{"query":"down.example","types":["A"]}`)
+	if te.Code != CodeNetworkError || !strings.Contains(te.Message, "doh: resolver unreachable") {
+		t.Errorf("unreachable resolver: %+v", te)
+	}
+	_, engErr := testServerEngine(t).Lookup("down.example", engine.Options{Types: []string{"A"}})
+	if engErr == nil || te.Message != engErr.Error() {
+		t.Errorf("message = %q, want the engine's %v", te.Message, engErr)
+	}
+	text, isErr := call(t, cl, "lookup", `{"query":"gone.example","types":["A"]}`)
+	if isErr || !strings.Contains(text, `"status":"NXDOMAIN"`) {
+		t.Errorf("NXDOMAIN: isErr=%v %s", isErr, text)
+	}
+}
+
+// What the engine accepts the handler's checks accept too: a provider or a
+// record type in another case or with padding.
+func TestTheHandlersChecksAcceptWhatTheEngineDoes(t *testing.T) {
+	cl := open(t, testServerEngine(t))
+	for _, args := range []string{
+		`{"query":"example.com","provider":"Google"}`,
+		`{"query":"example.com","provider":" google "}`,
+		`{"query":"example.com","types":["a"," mx "]}`,
+	} {
+		if text, isErr := call(t, cl, "lookup", args); isErr {
+			t.Errorf("%s was refused: %s", args, text)
+		}
 	}
 }
