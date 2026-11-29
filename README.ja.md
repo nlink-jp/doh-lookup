@@ -130,6 +130,10 @@ JSON（`{code, message, details}`）。引数の誤りは `invalid_arguments`（
 | キャッシュディレクトリ | `[cache] dir` | `DOH_LOOKUP_CACHE_DIR` | `~/.cache/doh-lookup` |
 | ネットワークタイムアウト | `[network] timeout_seconds` | `DOH_LOOKUP_TIMEOUT_SECONDS` | `10` |
 
+使えない値（知らないプロバイダ、プロファイルの知らないレコード型、空のプロファイル、正の数でないタイムアウト）は、
+それを使わない呼び出しであっても、問い合わせ・`cache`・`mcp` のどのコマンドも起動の時点で、設定の名前を挙げて
+exit 2 で止めます。プロバイダ名とレコード型は大文字小文字を問わず、前後の空白も無視します。
+
 ## 「見分けがつく」を保つ仕組み
 
 - **帯域外・HTTPS 経由。** クエリはローカルリゾルバではなく `1.1.1.1` / `8.8.8.8` の

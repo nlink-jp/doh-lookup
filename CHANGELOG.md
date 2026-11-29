@@ -37,9 +37,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   it now takes the configured endpoint like `google` does.
 - A default provider or query profile the engine cannot use (`[provider]
   default`, `[query] profile`, `DOH_LOOKUP_PROVIDER`, `DOH_LOOKUP_PROFILE`) is
-  refused when the configuration loads, naming the setting. It used to load,
-  and every lookup that fell back to it failed as `network_error`, which no
-  retry fixes — in the CLI and the MCP server alike.
+  refused when the configuration loads, naming the setting (and the file's
+  path for a file value). It used to load, and every lookup that fell back to
+  it failed as `network_error`, which no retry fixes. As with a bad value of
+  any other setting, every command — lookups, `cache` and `mcp` — now stops
+  at start with exit 2, including calls that would not have used the default.
+- The configured provider is trimmed as well as lower-cased: `cache status`
+  and `cache_status` reported `DOH_LOOKUP_PROVIDER=" google"` with its spaces.
 
 ## [0.3.0] - 2026-11-28
 

@@ -134,6 +134,12 @@ default**. No credentials.
 | Cache dir | `[cache] dir` | `DOH_LOOKUP_CACHE_DIR` | `~/.cache/doh-lookup` |
 | Network timeout | `[network] timeout_seconds` | `DOH_LOOKUP_TIMEOUT_SECONDS` | `10` |
 
+A value that cannot be used — an unknown provider, an unknown record type in
+the profile, an empty profile, a timeout that is not a positive number —
+stops every command at start (lookups, `cache` and `mcp`) with exit 2, naming
+the setting, even a call that would not have used it. Provider names and
+record types are read case-insensitively, with surrounding spaces ignored.
+
 ## How it stays distinguishable
 
 - **Out-of-band, over HTTPS.** Queries go to `1.1.1.1` / `8.8.8.8` over 443, not

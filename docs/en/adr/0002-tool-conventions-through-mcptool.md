@@ -68,7 +68,7 @@ These changes share one commit: each follows from swapping the shell for mcptool
 Found by the pre-release verification, older than the migration (each closed in a `fix:` commit of its own):
 
 - The endpoint override (`[provider] google_url` and the like) lower-cased the `provider` name but did not trim it: `" google"` was accepted as google and went to the public endpoint, past the configured one.
-- A default `provider` or profile type the engine cannot use (config file or environment) loaded, and every lookup relying on it failed as `network_error`. Loading now refuses it with the engine's own checks (the CLI too).
+- A default `provider` or profile type the engine cannot use (config file or environment) loaded, and every lookup relying on it failed as `network_error`. It is now refused when the setting is read, with the engine's own checks, naming the setting (`DOH_LOOKUP_PROVIDER`, `[provider] default` and so on, with the file's path for a file). As with a bad value of any other setting (`DOH_LOOKUP_TIMEOUT_SECONDS` and the rest), every command stops at start: lookups, `cache` and `mcp`. Calls that do not rely on the default (a lookup with `--provider`, an IP lookup, `get_usage`) stop too; noticing at start is preferred to running on a bad setting. The provider read is trimmed as well (`cache_status` reported a padded name).
 
 ## Consequences
 

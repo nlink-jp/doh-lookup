@@ -109,3 +109,20 @@ func TestRunCacheStatusAndClear(t *testing.T) {
 		t.Fatalf("cache clear exit = %d (%s)", code, errb.String())
 	}
 }
+
+// An unusable default provider stops a lookup and the cache commands at
+// start with exit 2, naming the setting — as a bad timeout does.
+func TestAnUnusableDefaultStopsTheCLIAtStart(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("DOH_LOOKUP_CACHE_DIR", t.TempDir())
+	t.Setenv("DOH_LOOKUP_PROVIDER", "quad9")
+	const want = `DOH_LOOKUP_PROVIDER: unknown DoH provider "quad9" (supported: cloudflare, google)`
+	var out, errb bytes.Buffer
+	if code := runLookup([]string{"--provider", "google", "example.com"}, "test", &out, &errb); code != exitError || !strings.Contains(errb.String(), want) {
+		t.Errorf("lookup: exit %d, stderr %q", code, errb.String())
+	}
+	errb.Reset()
+	if code := runCache([]string{"status"}, &out, &errb); code != exitError || !strings.Contains(errb.String(), want) {
+		t.Errorf("cache status: exit %d, stderr %q", code, errb.String())
+	}
+}

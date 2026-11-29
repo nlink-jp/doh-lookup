@@ -1,9 +1,13 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nlink-jp/doh-lookup/internal/doh"
 )
 
 func TestParseTOMLSections(t *testing.T) {
@@ -100,28 +104,53 @@ func TestNumbersThatAreNotNumbersAreRefused(t *testing.T) {
 }
 
 // A configured default provider or profile the engine cannot use is refused
-// when the configuration loads. It used to load, and every lookup that fell
-// back to it then failed as network_error — "retry, or try the other
-// provider" — which no retry fixes.
+// when the setting is read, naming it, as a bad value of any other setting is.
+// It used to load, and every lookup that fell back to it then failed as
+// network_error — "retry, or try the other provider" — which no retry fixes.
 func TestAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
 	for _, c := range []struct{ env, value, want string }{
-		{"DOH_LOOKUP_PROVIDER", "quad9", "provider"},
-		{"DOH_LOOKUP_PROFILE", "a,bogus", "record type"},
-		{"DOH_LOOKUP_PROFILE", ",", "profile"},
+		{"DOH_LOOKUP_PROVIDER", "quad9", `DOH_LOOKUP_PROVIDER: unknown DoH provider "quad9" (supported: cloudflare, google)`},
+		{"DOH_LOOKUP_PROFILE", "a,bogus", "DOH_LOOKUP_PROFILE: " + typeErr(t, "BOGUS")},
+		{"DOH_LOOKUP_PROFILE", ",", "DOH_LOOKUP_PROFILE: no record types"},
 	} {
 		t.Run(c.env+"="+c.value, func(t *testing.T) {
 			t.Setenv(c.env, c.value)
-			if _, err := Load("/nonexistent/config.toml", 0); err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("Load = %v, want a refusal naming %s", err, c.want)
+			if _, err := Load("/nonexistent/config.toml", 0); err == nil || err.Error() != c.want {
+				t.Errorf("Load = %v, want %q", err, c.want)
 			}
 		})
 	}
-	// The defaults, and a padded or upper-case provider, still load.
-	for _, v := range []string{"cloudflare", " Google "} {
-		t.Setenv("DOH_LOOKUP_PROVIDER", v)
-		t.Setenv("DOH_LOOKUP_PROFILE", "")
-		if _, err := Load("/nonexistent/config.toml", 0); err != nil {
-			t.Errorf("provider %q: %v", v, err)
+	// The same from the file names the file and the key.
+	for _, c := range []struct{ body, want string }{
+		{"[provider]\ndefault = \"quad9\"\n", `[provider] default: unknown DoH provider "quad9" (supported: cloudflare, google)`},
+		{"[query]\nprofile = \"a, bogus\"\n", "[query] profile: " + typeErr(t, "BOGUS")},
+	} {
+		path := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(path, []byte(c.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path, 0); err == nil || err.Error() != "config "+path+": "+c.want {
+			t.Errorf("Load(%q) = %v, want %q", c.body, err, "config "+path+": "+c.want)
 		}
 	}
+	// The defaults, and a padded or upper-case provider, still load, and the
+	// provider is kept trimmed and lower-cased (cache_status reports it).
+	for v, want := range map[string]string{"cloudflare": "cloudflare", " Google ": "google"} {
+		t.Setenv("DOH_LOOKUP_PROVIDER", v)
+		t.Setenv("DOH_LOOKUP_PROFILE", "")
+		cfg, err := Load("/nonexistent/config.toml", 0)
+		if err != nil || cfg.Provider != want {
+			t.Errorf("provider %q: %v, %+v", v, err, cfg)
+		}
+	}
+}
+
+// typeErr is the engine's own refusal of a record type.
+func typeErr(t *testing.T, ty string) string {
+	t.Helper()
+	_, _, err := doh.NormalizeType(ty)
+	if err == nil {
+		t.Fatalf("%s is a known record type", ty)
+	}
+	return err.Error()
 }

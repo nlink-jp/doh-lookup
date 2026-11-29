@@ -75,34 +75,45 @@ func Load(configPath string, timeoutOverride time.Duration) (*Config, error) {
 	if timeoutOverride > 0 {
 		cfg.Timeout = timeoutOverride
 	}
-	if err := validate(cfg); err != nil {
-		return nil, err
-	}
 	return cfg, nil
 }
 
-// validate refuses a default provider or profile the engine cannot use. A
-// lookup that falls back to one would fail every time, reported as a network
-// error that no retry fixes; refusing it here names the setting instead.
-func validate(cfg *Config) error {
-	if _, err := doh.ProviderByName(cfg.Provider, ""); err != nil {
-		return fmt.Errorf("default provider: %w", err)
+// provider reads a default provider setting, named setting: trimmed and
+// lower-cased, and refused if the engine cannot use it. A lookup that falls
+// back to an unusable one would fail every time, reported as a network error
+// that no retry fixes; refusing it when the setting is read names it instead,
+// as a bad value of any other setting is.
+func provider(setting, v string) (string, error) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if _, err := doh.ProviderByName(v, ""); err != nil {
+		return "", fmt.Errorf("%s: %w", setting, err)
 	}
-	if len(cfg.Profile) == 0 {
-		return fmt.Errorf("query profile: no record types")
+	return v, nil
+}
+
+// profile reads a query profile setting, named setting, refusing an empty
+// one or a record type the engine does not know.
+func profile(setting, v string) ([]string, error) {
+	types := splitProfile(v)
+	if len(types) == 0 {
+		return nil, fmt.Errorf("%s: no record types", setting)
 	}
-	for _, ty := range cfg.Profile {
+	for _, ty := range types {
 		if _, _, err := doh.NormalizeType(ty); err != nil {
-			return fmt.Errorf("query profile: %w", err)
+			return nil, fmt.Errorf("%s: %w", setting, err)
 		}
 	}
-	return nil
+	return types, nil
 }
 
 func applySections(cfg *Config, sections map[string]map[string]string) error {
 	if p := sections["provider"]; p != nil {
 		if v := p["default"]; v != "" {
-			cfg.Provider = strings.ToLower(v)
+			pv, err := provider("[provider] default", v)
+			if err != nil {
+				return err
+			}
+			cfg.Provider = pv
 		}
 		if v := p["cloudflare_url"]; v != "" {
 			cfg.CloudflareURL = v
@@ -113,7 +124,11 @@ func applySections(cfg *Config, sections map[string]map[string]string) error {
 	}
 	if q := sections["query"]; q != nil {
 		if v := q["profile"]; v != "" {
-			cfg.Profile = splitProfile(v)
+			types, err := profile("[query] profile", v)
+			if err != nil {
+				return err
+			}
+			cfg.Profile = types
 		}
 		if v := q["suppress_ecs"]; v != "" {
 			b, err := parseBool(v)
@@ -149,7 +164,11 @@ func applySections(cfg *Config, sections map[string]map[string]string) error {
 
 func applyEnv(cfg *Config) error {
 	if v := os.Getenv("DOH_LOOKUP_PROVIDER"); v != "" {
-		cfg.Provider = strings.ToLower(v)
+		pv, err := provider("DOH_LOOKUP_PROVIDER", v)
+		if err != nil {
+			return err
+		}
+		cfg.Provider = pv
 	}
 	if v := os.Getenv("DOH_LOOKUP_CLOUDFLARE_URL"); v != "" {
 		cfg.CloudflareURL = v
@@ -158,7 +177,11 @@ func applyEnv(cfg *Config) error {
 		cfg.GoogleURL = v
 	}
 	if v := os.Getenv("DOH_LOOKUP_PROFILE"); v != "" {
-		cfg.Profile = splitProfile(v)
+		types, err := profile("DOH_LOOKUP_PROFILE", v)
+		if err != nil {
+			return err
+		}
+		cfg.Profile = types
 	}
 	if v := os.Getenv("DOH_LOOKUP_SUPPRESS_ECS"); v != "" {
 		b, err := parseBool(v)
@@ -188,8 +211,8 @@ func applyEnv(cfg *Config) error {
 }
 
 // splitProfile parses a comma-separated record-type list, trimming and
-// upper-casing each entry and dropping empties. Type validity is checked at
-// query time by doh.NormalizeType.
+// upper-casing each entry and dropping empties. profile checks each type
+// with doh.NormalizeType when the setting is read.
 func splitProfile(v string) []string {
 	parts := strings.Split(v, ",")
 	out := make([]string, 0, len(parts))
