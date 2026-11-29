@@ -75,7 +75,28 @@ func Load(configPath string, timeoutOverride time.Duration) (*Config, error) {
 	if timeoutOverride > 0 {
 		cfg.Timeout = timeoutOverride
 	}
+	if err := validate(cfg); err != nil {
+		return nil, err
+	}
 	return cfg, nil
+}
+
+// validate refuses a default provider or profile the engine cannot use. A
+// lookup that falls back to one would fail every time, reported as a network
+// error that no retry fixes; refusing it here names the setting instead.
+func validate(cfg *Config) error {
+	if _, err := doh.ProviderByName(cfg.Provider, ""); err != nil {
+		return fmt.Errorf("default provider: %w", err)
+	}
+	if len(cfg.Profile) == 0 {
+		return fmt.Errorf("query profile: no record types")
+	}
+	for _, ty := range cfg.Profile {
+		if _, _, err := doh.NormalizeType(ty); err != nil {
+			return fmt.Errorf("query profile: %w", err)
+		}
+	}
+	return nil
 }
 
 func applySections(cfg *Config, sections map[string]map[string]string) error {

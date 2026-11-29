@@ -32,6 +32,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   naming the argument, refused before any query is sent.
 - A result that could not be encoded was coded `network_error`; it is
   `internal_error`.
+- A provider named with padding (`" google"`) was accepted but skipped the
+  configured endpoint (`[provider] google_url`) and went to the public one;
+  it now takes the configured endpoint like `google` does.
+- A default provider or query profile the engine cannot use (`[provider]
+  default`, `[query] profile`, `DOH_LOOKUP_PROVIDER`, `DOH_LOOKUP_PROFILE`) is
+  refused when the configuration loads, naming the setting. It used to load,
+  and every lookup that fell back to it failed as `network_error`, which no
+  retry fixes — in the CLI and the MCP server alike.
 
 ## [0.3.0] - 2026-11-28
 

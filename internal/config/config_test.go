@@ -98,3 +98,30 @@ func TestNumbersThatAreNotNumbersAreRefused(t *testing.T) {
 		t.Errorf("parseSeconds(\"0\") was accepted")
 	}
 }
+
+// A configured default provider or profile the engine cannot use is refused
+// when the configuration loads. It used to load, and every lookup that fell
+// back to it then failed as network_error — "retry, or try the other
+// provider" — which no retry fixes.
+func TestAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
+	for _, c := range []struct{ env, value, want string }{
+		{"DOH_LOOKUP_PROVIDER", "quad9", "provider"},
+		{"DOH_LOOKUP_PROFILE", "a,bogus", "record type"},
+		{"DOH_LOOKUP_PROFILE", ",", "profile"},
+	} {
+		t.Run(c.env+"="+c.value, func(t *testing.T) {
+			t.Setenv(c.env, c.value)
+			if _, err := Load("/nonexistent/config.toml", 0); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("Load = %v, want a refusal naming %s", err, c.want)
+			}
+		})
+	}
+	// The defaults, and a padded or upper-case provider, still load.
+	for _, v := range []string{"cloudflare", " Google "} {
+		t.Setenv("DOH_LOOKUP_PROVIDER", v)
+		t.Setenv("DOH_LOOKUP_PROFILE", "")
+		if _, err := Load("/nonexistent/config.toml", 0); err != nil {
+			t.Errorf("provider %q: %v", v, err)
+		}
+	}
+}
