@@ -203,7 +203,9 @@ func (e *Engine) Lookup(input string, opts Options) (*Result, error) {
 // from config.
 func (e *Engine) provider(name string) (doh.Provider, error) {
 	override := ""
-	switch strings.ToLower(name) {
+	// The same normalisation as doh.ProviderByName, or a padded name would
+	// miss its configured endpoint.
+	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "cloudflare":
 		override = e.Cfg.CloudflareURL
 	case "google":

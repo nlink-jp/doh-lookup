@@ -151,3 +151,21 @@ func TestErrorsIsNotFoundSentinel(t *testing.T) {
 		t.Fatal("sentinel identity broken")
 	}
 }
+
+// A provider named with padding or in another case is the same provider, and
+// takes the same configured endpoint: ProviderByName trims and folds case, so
+// the override has to as well, or " google" silently skips the operator's
+// endpoint and goes to the public one.
+func TestAPaddedProviderKeepsTheEndpointOverride(t *testing.T) {
+	cfg := &config.Config{Provider: "cloudflare", GoogleURL: "https://proxy.example/google", Profile: []string{"A"}, CacheTTLFloor: time.Minute, CacheDir: t.TempDir()}
+	e := &Engine{Cfg: cfg, Cache: &cache.Store{Dir: cfg.CacheDir}, Client: &fakeClient{}, Now: func() time.Time { return time.Unix(1_700_000_000, 0) }}
+	for _, name := range []string{"google", "Google", " google", "google "} {
+		res, err := e.Lookup("example.com", Options{Types: []string{"A"}, Provider: name, Refresh: true})
+		if err != nil {
+			t.Fatalf("%q: %v", name, err)
+		}
+		if res.Endpoint != "https://proxy.example/google" {
+			t.Errorf("%q went to %q, not the configured endpoint", name, res.Endpoint)
+		}
+	}
+}
