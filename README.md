@@ -137,7 +137,9 @@ default**. No credentials.
 A value that cannot be used — an unknown provider, an unknown record type in
 the profile, an empty profile, a timeout that is not a positive number —
 stops every command at start (lookups, `cache` and `mcp`) with exit 2, naming
-the setting, even a call that would not have used it. Provider names and
+the setting, even a call that would not have used it. Each setting is checked
+where it is read, so a bad value in the file is refused even when an
+environment variable would override it. Provider names and
 record types are read case-insensitively, with surrounding spaces ignored.
 
 ## How it stays distinguishable

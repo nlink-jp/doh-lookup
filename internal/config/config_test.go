@@ -133,6 +133,21 @@ func TestAnUnusableDefaultIsRefusedAtLoad(t *testing.T) {
 			t.Errorf("Load(%q) = %v, want %q", c.body, err, "config "+path+": "+c.want)
 		}
 	}
+	// Each setting is checked where it is read, as the timeout settings are:
+	// a bad file value is refused even though a good env value would
+	// override it, and an all-spaces value is quoted as it was set.
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[provider]\ndefault = \"quad9\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DOH_LOOKUP_PROVIDER", "google")
+	if _, err := Load(path, 0); err == nil || err.Error() != "config "+path+`: [provider] default: unknown DoH provider "quad9" (supported: cloudflare, google)` {
+		t.Errorf("a bad file value under a good env value: %v", err)
+	}
+	t.Setenv("DOH_LOOKUP_PROVIDER", "  ")
+	if _, err := Load("/nonexistent/config.toml", 0); err == nil || err.Error() != `DOH_LOOKUP_PROVIDER: unknown DoH provider "  " (supported: cloudflare, google)` {
+		t.Errorf("an all-spaces provider: %v", err)
+	}
 	// The defaults, and a padded or upper-case provider, still load, and the
 	// provider is kept trimmed and lower-cased (cache_status reports it).
 	for v, want := range map[string]string{"cloudflare": "cloudflare", " Google ": "google"} {

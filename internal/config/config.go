@@ -84,11 +84,12 @@ func Load(configPath string, timeoutOverride time.Duration) (*Config, error) {
 // that no retry fixes; refusing it when the setting is read names it instead,
 // as a bad value of any other setting is.
 func provider(setting, v string) (string, error) {
-	v = strings.ToLower(strings.TrimSpace(v))
+	// The refusal quotes the value as it was set; ProviderByName trims and
+	// lower-cases what it looks up.
 	if _, err := doh.ProviderByName(v, ""); err != nil {
 		return "", fmt.Errorf("%s: %w", setting, err)
 	}
-	return v, nil
+	return strings.ToLower(strings.TrimSpace(v)), nil
 }
 
 // profile reads a query profile setting, named setting, refusing an empty
