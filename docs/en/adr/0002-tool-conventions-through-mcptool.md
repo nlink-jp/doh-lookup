@@ -52,7 +52,7 @@ Follow mcptool's migration policy (`docs/en/migration.md`, up to v0.1.5). What a
 ## What a client sees change (from mcptool's detailed design §5.1)
 
 - The value's JSON is one line (no more indentation). The values are the same.
-- `<`, `>` and `&` arrive unescaped in result values: a record's `data` (TXT records and other text written by the other side), the echoed `query`, and the `raw` answers carry them as they are, not as `\u003c`, `\u003e` or `\u0026`. The values are the same.
+- `<`, `>` and `&` arrive unescaped in result values: a record's `data` (TXT records and other text written by the other side), the echoed `query`, and the `raw` answers carry them as they are, not as `\u003c`, `\u003e` or `\u0026`; so do error messages that echo the caller's text. The values are the same.
 - The argument errors' codes are as in the table above, with the name in `details.argument`; an unknown name or a wrong type is worded `unknown argument "…"` / `argument "…" must be …`.
 - With several problems in one call, the first one reported may change (unknown → missing → type).
 - A result that cannot be encoded (none of today's results can fail to) is mcptool's `internal_error`, not `network_error` with `encode result: …`.
@@ -64,6 +64,11 @@ These changes share one commit: each follows from swapping the shell for mcptool
 
 - An unknown `provider` or record type in `types` came back as `network_error`, not as an argument error, and the recovery table read it as "retry after a delay" (2 above).
 - A result that could not be encoded was coded `network_error` (one of policy §4's "wrong code for a failure to write the result").
+
+Found by the pre-release verification, older than the migration (each closed in a `fix:` commit of its own):
+
+- The endpoint override (`[provider] google_url` and the like) lower-cased the `provider` name but did not trim it: `" google"` was accepted as google and went to the public endpoint, past the configured one.
+- A default `provider` or profile type the engine cannot use (config file or environment) loaded, and every lookup relying on it failed as `network_error`. Loading now refuses it with the engine's own checks (the CLI too).
 
 ## Consequences
 

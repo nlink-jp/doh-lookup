@@ -20,8 +20,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
     argument "query"` and an unknown or wrong-typed argument `unknown argument
     "…"` / `argument "…" must be …`.
   - Results are JSON on one line (no indentation), and `<`, `>` and `&` arrive
-    unescaped in result values (a TXT record's text, the echoed query). The
-    values are the same.
+    unescaped in result values (a TXT record's text, the `raw` answers) and in
+    error messages that echo the caller's text. The values are the same.
   - With several problems in one call, the first one reported may change
     (unknown → missing → type).
 
