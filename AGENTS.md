@@ -40,7 +40,8 @@ tools carry the same configuration.
 
 Go 1.27.4+. **No third-party dependencies** — the standard library, plus nlink-jp
 modules written on the same rule (`github.com/nlink-jp/mcp` for the MCP
-protocol, organization ADR-030; ADR-0001).
+protocol, organization ADR-030, ADR-0001; `github.com/nlink-jp/mcptool` for the
+tool conventions, organization ADR-031, ADR-0002).
 
 ## Tests
 
@@ -69,7 +70,7 @@ internal/cache/         Per-answer TTL cache (per-record expiry), atomic writes.
 internal/config/        Sectioned-TOML subset + DOH_LOOKUP_* env/flags.
 internal/engine/        validate → provider → cache → query-per-type → aggregate.
 internal/app/           CLI dispatch; lookup/cache/mcp; --type/--provider/--json/--raw.
-internal/mcp/           MCP tools on nlink-jp/mcp's server.ToolServer (both eras; ADR-0001) (usage.md embedded).
+internal/mcp/           MCP tools on nlink-jp/mcptool (protocol: nlink-jp/mcp, both eras; ADR-0001, ADR-0002) (usage.md embedded).
 ```
 
 ## Key design decisions
@@ -89,7 +90,7 @@ internal/mcp/           MCP tools on nlink-jp/mcp's server.ToolServer (both eras
   (that would need wireformat + crypto — a v2 candidate).
 - **Validation gate before any network I/O.** Not-IP input must pass DNS-name
   validation (≤253, labels 1–63, charset LDH plus underscore, ≥2 labels, TLD
-  not all-numeric) or the request is refused (CLI exit 2, MCP `invalid_input`).
+  not all-numeric) or the request is refused (CLI exit 2, MCP `invalid_arguments` naming `query`).
   This blocks request-splitting into the HTTPS query and cache-key pollution.
   Underscore is allowed (unlike strict hostname LDH) so underscore-prefixed
   targets — `_dmarc`, `_domainkey`, `_service._proto` for SRV/TLSA — resolve.
@@ -106,14 +107,17 @@ internal/mcp/           MCP tools on nlink-jp/mcp's server.ToolServer (both eras
 
 ## Gotchas
 
-- **The MCP protocol is nlink-jp/mcp's** (ADR-0001, organization ADR-030 §6).
-  `internal/mcp` never handles `initialize` or `server/discover` itself: `Serve`
-  registers `toolsList()` on a `server.ToolServer` and each handler calls
-  `toolsCall`. Tests replay their requests through the module's `client`
-  (`clienttest_test.go`) and run its three probe clients; do not write the
-  handshake by hand in a test. Before initialize, `tools/*` is -32602 — the
-  module's rule, not a defect. Argument names are matched exactly
-  (`decodeArgs`, `argNames`).
+- **The MCP protocol is nlink-jp/mcp's, the tool conventions nlink-jp/mcptool's**
+  (ADR-0001, ADR-0002; organization ADR-030, ADR-031). `internal/mcp` never
+  handles `initialize` or decodes arguments itself: `New` registers
+  `toolsList()` with `mcptool.Add` / `AddNoArgs` (the argument structs' names
+  must be the schema's — registration checks it), and `cmdMCP` runs it with
+  `serve.Run`. Handlers return values, or `*mcptool.Error`: an argument error is
+  `invalid_arguments` naming the argument (`query`, `provider` and `types` are
+  checked before the engine runs), a failed query `network_error` (`codes.go`).
+  Tests run on `mcptool/tooltest` (`clienttest_test.go`: `open`, `call`,
+  `toolErr`, `drive` for request lines, the probe matrix, the schema contract);
+  compare codes whole — `invalid_arguments` contains `invalid_argument`.
 
 - **Exit-code contract (lookup):** `0` at least one target resolved / `1` every
   target returned NXDOMAIN / `2` error (invalid input, network). NXDOMAIN is a
@@ -127,21 +131,14 @@ internal/mcp/           MCP tools on nlink-jp/mcp's server.ToolServer (both eras
   `Comment` can be a string or an array across providers.
 - **Direct RRSIG/ANY queries** may return SERVFAIL from the resolver — that is a
   real upstream response, surfaced as-is, not a bug.
-- **Tool schemas are closed and the decoder enforces it.** Every `inputSchema`
+- **Tool schemas are closed and mcptool enforces it.** Every `inputSchema`
   is built by `obj()` in `internal/mcp/tools.go`, which sets
-  `additionalProperties: false` (org ADR-021 §10), and
-  `TestEveryToolSchemaIsValidAndClosed` fails if a tool escapes it — so build a
-  new schema with `obj()`, not a map literal. The flag is only the *declared*
-  half; the enforcing half is `decodeArgs()` beside it
-  (`json.Decoder.DisallowUnknownFields`), which every tool handler decodes
-  through, including the argument-less ones. **A call carrying an argument this
-  server does not declare now fails, naming the field, instead of being
-  silently ignored** — deliberate, per ADR-021 §4, because the schema says what
-  is allowed and the decoder is what actually refuses. `decodeArgs` also stops
-  discarding the decode error, so a wrong-typed argument no longer runs the tool
-  on zero values. Omitted or `null` arguments still mean the empty object. Do
-  not add a `_ = json.Unmarshal` back, and do not add a compatibility shim: the
-  ADR's one-release grace covers only the retired `workspace_root` spellings.
+  `additionalProperties: false` (org ADR-021 §10); `mcptool.Add` refuses to
+  register an open schema or one whose names are not the argument struct's.
+  mcptool decodes every call before the handler runs: an undeclared name
+  (in any other case too) or a wrong type is `invalid_arguments` naming it,
+  and nothing runs. Omitted or `null` arguments still mean the empty object.
+  Do not read raw arguments in a handler.
 - **Status: scaffold + tests (Phase 2 of the RFP).** Core CLI + MCP are live
   and network-verified against Cloudflare/Google; the offline suite and the
   live E2E harness both pass. Remaining before release: docs polish and the

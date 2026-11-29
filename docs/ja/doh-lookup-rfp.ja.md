@@ -43,7 +43,7 @@ DNS 属性を安全な OpSec で確認したい CTI/IR 実務者。`asn-lookup`�
 
 - **入力分類**: ドメイン → 正引き（プロファイル束または `--type` 指定）、IP → 自動 PTR 逆引き。
   非 IP 入力は RFC ホスト名検証ゲート（≤253 総長 / label 1–63 LDH / dot 必須 / 制御文字・CRLF 拒否）を
-  通過しないと拒否（CLI exit 2、MCP `{code:"invalid_input"}`）。
+  通過しないと拒否（CLI exit 2、MCP `{code:"invalid_input"}`。ADR-0002 からは `query` を名指しする `invalid_arguments`）。
 - **既定レコード（プロファイル束）**: `A / AAAA / MX / TXT / NS / SOA / CAA` を 1 回で取得。
 - **出力メタ（識別性の実装本体）**: すべての結果に **使用リゾルバ名 / エンドポイント URL /
   DNSSEC AD フラグ / RCODE / 応答時刻** を明記。これにより「どの帯域外リゾルバへ意図的に投げたか」が

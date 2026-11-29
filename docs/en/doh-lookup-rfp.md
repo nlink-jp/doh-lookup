@@ -52,7 +52,7 @@ cybersecurity-series.
 - **Input classification**: domain → forward lookup (profile bundle or `--type`),
   IP → automatic PTR reverse lookup. Non-IP input that fails the RFC hostname validation
   gate (≤253 total / labels 1–63 LDH / dot required / control chars & CRLF rejected) is
-  refused (CLI exit 2, MCP `{code:"invalid_input"}`).
+  refused (CLI exit 2, MCP `{code:"invalid_input"}`; since ADR-0002 `invalid_arguments` naming `query`).
 - **Default records (profile bundle)**: `A / AAAA / MX / TXT / NS / SOA / CAA` in one shot.
 - **Output meta (the core of the distinguishability design)**: every result states the
   **resolver name / endpoint URL / DNSSEC AD flag / RCODE / response time**, making it
