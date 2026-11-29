@@ -6,6 +6,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The MCP tools run on the organization's tool-conventions module,
+  nlink-jp/mcptool** (ADR-0002, organization ADR-031): arguments are decoded
+  before a tool runs and the server is run by mcptool's `serve.Run`. What a
+  client sees:
+  - **Argument errors have mcptool's two codes**: `query` left out (or
+    `null`) is `missing_argument`; an empty or unusable `query`, an unknown
+    argument or a wrong type is `invalid_arguments` — in place of
+    `invalid_input`. `details.argument` names the argument; the messages are
+    today's, except that a missing `query` is worded `missing required
+    argument "query"` and an unknown or wrong-typed argument `unknown argument
+    "…"` / `argument "…" must be …`.
+  - Results are JSON on one line (no indentation), and `<`, `>` and `&` arrive
+    unescaped in result values (a TXT record's text, the echoed query). The
+    values are the same.
+  - With several problems in one call, the first one reported may change
+    (unknown → missing → type).
+
+### Fixed
+
+- An unknown `provider` or record type in `types` was answered as
+  `network_error`, as if the resolver had failed; it is `invalid_arguments`
+  naming the argument, refused before any query is sent.
+- A result that could not be encoded was coded `network_error`; it is
+  `internal_error`.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

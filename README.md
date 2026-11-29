@@ -94,11 +94,14 @@ doh-lookup mcp   # stdio JSON-RPC 2.0
 
 Tools: `lookup` (domain or IP), `cache_status`, `get_usage`. Call `get_usage`
 first for the full reference and error-recovery table. Errors are structured
-JSON (`{code, message}`).
+JSON (`{code, message, details}`): an argument error is `invalid_arguments` (or
+`missing_argument`) naming the argument in `details.argument`; a failed DoH query
+is `network_error`.
 
 **Arguments are checked strictly.** A call carrying an argument a tool does not
-declare fails with `invalid_input`, naming it — `arguments: json: unknown field
-"type"` when `types` was meant — rather than running without it. A misspelt
+declare fails with `invalid_arguments`, naming it — `unknown argument "type"` when
+`types` was meant — rather than running without it. An unknown `provider` or
+record type is refused the same way, before any query is sent. A misspelt
 `types` used to be dropped, returning the configured profile as if it were the
 record types requested. Wrong-typed arguments are refused the same way, and
 nothing runs before the arguments decode, so a rejected call sends no DNS query.
@@ -161,8 +164,10 @@ make e2e        # live end-to-end vs real Cloudflare/Google DoH (network require
 make check      # lint + test + build-all
 ```
 
-Go 1.27.4+: the standard library, plus the organization's module
-[nlink-jp/mcp](https://github.com/nlink-jp/mcp) for the MCP protocol. See [AGENTS.md](AGENTS.md) for architecture.
+Go 1.27.4+: the standard library, plus the organization's modules
+[nlink-jp/mcp](https://github.com/nlink-jp/mcp) (the MCP protocol) and
+[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool) (argument decoding,
+structured errors, serving). See [AGENTS.md](AGENTS.md) for architecture.
 
 ## License
 

@@ -25,7 +25,8 @@ Arguments:
 
 A **domain** is forward-resolved; an **IP** is reverse-resolved (PTR). Input
 that is neither a valid domain nor a valid IP is rejected before any network
-I/O (`invalid_input`).
+I/O (`invalid_arguments` naming `query`); so are an unknown `provider` and an
+unknown record type in `types`.
 
 ### `cache_status`
 Report the local answer-cache state: entry count, TTL floor, default provider,
@@ -71,9 +72,9 @@ A `NXDOMAIN` result is returned as a normal (non-error) result with
 
 ## Arguments are strict
 
-Every tool refuses an argument it does not declare, naming it:
-`arguments: json: unknown field "type"` (the field is `types`). A wrong-typed
-argument is refused the same way. Nothing runs before the arguments decode, so
+Every tool refuses an argument it does not declare, naming it, and an argument
+of the wrong type: `{"code":"invalid_arguments","message":"unknown argument
+\"type\"","details":{"argument":"type"}}` (the field is `types`). Nothing runs before the arguments decode, so
 a rejected call sends no DNS query — fix the name or the type and call again.
 This is the enforcing half of the closed schemas (org ADR-021 §4); a misspelt
 `types` used to be dropped, which returned the configured profile as if it were
@@ -81,14 +82,15 @@ the record types requested.
 
 ## Error recovery
 
-Errors are structured JSON: `{"code": "...", "message": "..."}`.
+Errors are structured JSON: `{"code": "...", "message": "...", "details": {...}}`;
+an argument error names the argument in `details.argument`.
 
-| code            | meaning                                   | recovery                                                        |
-|-----------------|-------------------------------------------|----------------------------------------------------------------|
-| `invalid_input` | not a valid domain or IP (or empty query) | fix the target; do not retry unchanged                         |
-| `invalid_input` + `arguments: json: unknown field "…"` | an argument name this tool does not declare — usually a typo | fix the spelling and call again; the named field is the offending one |
-| `invalid_input` + `arguments: json: cannot unmarshal …` | an argument of the wrong JSON type (`types` is an array, `cd`/`refresh`/`raw` booleans) | check the argument's type in the tool list above and call again |
-| `network_error` | DoH request failed / HTTP error           | retry after a short delay; try the other `provider`; a soft rate-limit resolves on its own |
+| code | meaning | recovery |
+|---|---|---|
+| `invalid_arguments` | an argument this tool does not declare (names match exactly, case included), one of the wrong JSON type (`types` is an array, `cd`/`refresh`/`raw` booleans), a `query` that is empty or neither a domain nor an IP, an unknown `provider`, or an unknown record type in `types`; `details.argument` names it | fix that argument; do not retry unchanged |
+| `missing_argument` | `lookup` without `query`; `details.argument` names it | give the domain or IP |
+| `network_error` | DoH request failed / HTTP error | retry after a short delay; try the other `provider`; a soft rate-limit resolves on its own |
+| `internal_error` | a failure of the server's own (a result that could not be encoded) | report it; calling again will not help |
 
 ## Notes
 

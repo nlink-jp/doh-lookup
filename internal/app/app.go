@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
+
+	"github.com/nlink-jp/mcptool/serve"
 
 	"github.com/nlink-jp/doh-lookup/internal/config"
 	"github.com/nlink-jp/doh-lookup/internal/doh"
@@ -97,13 +97,10 @@ UDP/53 traffic to the OS resolver. All endpoints are public; no credentials.
 `, strings.Join(doh.DefaultProfile, "/"))
 }
 
-// notifyContext is signal.NotifyContext, and mcpStdin and mcpStdout the
-// process's streams; tests stand in for them.
-var (
-	notifyContext           = signal.NotifyContext
-	mcpStdin      io.Reader = os.Stdin
-	mcpStdout     io.Writer = os.Stdout
-)
+// mcpServe is the MCP server's streams and options (serve.Options): nil
+// streams are the process's. Tests stand in for them; signals are
+// serve.NotifyContext's.
+var mcpServe serve.Options
 
 // cmdMCP runs the stdio MCP server until stdin closes, answering every
 // request that arrived, or until SIGINT or SIGTERM.
@@ -120,11 +117,14 @@ func cmdMCP(args []string, version string) int {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return exitError
 	}
-	// SIGINT and SIGTERM cancel the server's ctx: it returns at once and its
-	// cleanup runs (server-migration §2).
-	ctx, stop := notifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := mcp.Serve(ctx, engine.New(cfg, version), version, mcpStdin, mcpStdout); err != nil {
+	s, err := mcp.New(engine.New(cfg, version), version)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "mcp: %v\n", err)
+		return exitError
+	}
+	// serve.Run cancels the server's ctx on SIGINT and SIGTERM: it returns at
+	// once.
+	if err := serve.Run(context.Background(), s, mcpServe); err != nil {
 		fmt.Fprintf(os.Stderr, "mcp: %v\n", err)
 		return exitError
 	}

@@ -91,11 +91,13 @@ doh-lookup mcp   # stdio JSON-RPC 2.0
 
 ツール: `lookup`（ドメインまたは IP）・`cache_status`・`get_usage`。まず
 `get_usage` を呼んで全リファレンスとエラー回復表を取得すること。エラーは構造化
-JSON（`{code, message}`）。
+JSON（`{code, message, details}`）。引数の誤りは `invalid_arguments`（または
+`missing_argument`）で、`details.argument` に引数の名前が入る。DoH の問い合わせの失敗は `network_error`。
 
 **引数は厳格に検査されます.** ツールが宣言していない引数を含む呼び出しは
-`invalid_input` で失敗し、その名前を挙げます（`types` のつもりで `type` を
-渡した場合は `arguments: json: unknown field "type"`）。従来は無視して実行して
+`invalid_arguments` で失敗し、その名前を挙げます（`types` のつもりで `type` を
+渡した場合は `unknown argument "type"`）。知らない `provider` やレコードの型も、
+問い合わせを送る前に同じく断ります。従来は無視して実行して
 いたため、`types` の綴り間違いは設定プロファイルの結果を「要求したレコード型」
 として返していました。型が違う引数も同様に拒否されます。引数のデコードより前には
 何も実行しないので、拒否された呼び出しは DNS クエリを送りません。引数をまったく
@@ -156,8 +158,9 @@ make e2e        # 実 Cloudflare/Google DoH への live E2E（ネットワーク
 make check      # lint + test + build-all
 ```
 
-Go 1.27.4+。標準ライブラリと、MCP のプロトコルを担う組織の共通モジュール
-[nlink-jp/mcp](https://github.com/nlink-jp/mcp) だけを使います。アーキテクチャは [AGENTS.md](AGENTS.md) を参照。
+Go 1.27.4+。標準ライブラリと、同じ規則で書かれた組織の共通モジュール
+[nlink-jp/mcp](https://github.com/nlink-jp/mcp)（MCP のプロトコル）と
+[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool)（引数の読み取り・構造化されたエラー・起動）だけを使います。アーキテクチャは [AGENTS.md](AGENTS.md) を参照。
 
 ## ライセンス
 

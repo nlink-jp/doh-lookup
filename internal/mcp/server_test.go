@@ -1,18 +1,16 @@
 package mcp
 
 import (
-	"context"
-	"encoding/json"
-	"io"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nlink-jp/mcptool"
 
 	"github.com/nlink-jp/doh-lookup/internal/cache"
 	"github.com/nlink-jp/doh-lookup/internal/config"
 	"github.com/nlink-jp/doh-lookup/internal/doh"
 	"github.com/nlink-jp/doh-lookup/internal/engine"
-	"github.com/nlink-jp/mcp/client"
 )
 
 type fakeClient struct{}
@@ -34,25 +32,6 @@ func testServerEngine(t *testing.T) *engine.Engine {
 		Client: fakeClient{},
 		Now:    func() time.Time { return time.Unix(1_700_000_000, 0) },
 	}
-}
-
-// drive feeds newline-delimited JSON-RPC requests through Serve and returns
-// the decoded responses.
-func drive(t *testing.T, e *engine.Engine, reqs ...string) []map[string]any {
-	t.Helper()
-	out := serveOverClient(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
-		return Serve(ctx, e, "test", in, w)
-	}, strings.Join(reqs, "\n"))
-	var resps []map[string]any
-	dec := json.NewDecoder(out)
-	for dec.More() {
-		var m map[string]any
-		if err := dec.Decode(&m); err != nil {
-			t.Fatalf("decode response: %v", err)
-		}
-		resps = append(resps, m)
-	}
-	return resps
 }
 
 func TestInitializeAndToolsList(t *testing.T) {
@@ -79,45 +58,37 @@ func TestToolsCallLookup(t *testing.T) {
 	)
 	res := resps[0]["result"].(map[string]any)
 	content := res["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(content, `"provider": "cloudflare"`) {
+	if !strings.Contains(content, `"provider":"cloudflare"`) {
 		t.Errorf("lookup result missing provenance: %s", content)
 	}
-	if !strings.Contains(content, `"status": "NOERROR"`) {
+	if !strings.Contains(content, `"status":"NOERROR"`) {
 		t.Errorf("lookup result missing status: %s", content)
 	}
 }
 
-func TestToolsCallInvalidInput(t *testing.T) {
-	resps := drive(t, testServerEngine(t),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{"query":"bad host"}}}`,
-	)
-	res := resps[0]["result"].(map[string]any)
-	if res["isError"] != true {
-		t.Errorf("expected isError=true, got %v", res)
+// Every argument the handler checks is refused as invalid_arguments naming it,
+// with the engine's own message, before anything reaches the network. A bad
+// provider or record type used to come back as network_error.
+func TestTheHandlersArgumentChecksNameTheArgument(t *testing.T) {
+	for _, c := range []struct {
+		args, argument, message string
+	}{
+		{`{"query":"bad host"}`, "query", "invalid input: control or whitespace character in input"},
+		{`{"query":""}`, "query", "provide 'query' (a domain name or IP address)"},
+		{`{"query":"example.com","provider":"quad9"}`, "provider", `unknown DoH provider "quad9" (supported: cloudflare, google)`},
+		{`{"query":"example.com","types":["A","BOGUS"]}`, "types", ""},
+	} {
+		te := toolErr(t, open(t, testServerEngine(t)), "lookup", c.args)
+		if te.Code != mcptool.CodeInvalidArguments || te.Details["argument"] != c.argument || (c.message != "" && te.Message != c.message) {
+			t.Errorf("%s: %+v, want invalid_arguments naming %s", c.args, te, c.argument)
+		}
 	}
-	content := res["content"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(content, "invalid_input") {
-		t.Errorf("expected invalid_input code, got %s", content)
+	// An IP ignores types (always PTR), as the engine does.
+	if text, isErr := call(t, open(t, testServerEngine(t)), "lookup", `{"query":"192.0.2.1","types":["BOGUS"]}`); isErr {
+		t.Errorf("an IP with an unknown type was refused: %s", text)
 	}
-}
-
-// ADR-030 §7: the server against the three probe clients (legacy only,
-// dual-era, modern only).
-func TestAgainstTheProbeClients(t *testing.T) {
-	e := testServerEngine(t)
-	probeMatrix(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
-		return Serve(ctx, e, "test", in, w)
-	})
-}
-
-// The client that opens the server receives the instructions — the hint that
-// points it at get_usage — whichever era it opens in.
-func TestOpeningCarriesTheInstructions(t *testing.T) {
-	e := testServerEngine(t)
-	cl := openWith(t, func(ctx context.Context, in io.Reader, w io.Writer) error {
-		return Serve(ctx, e, "test", in, w)
-	}, client.Options{})
-	if got := cl.Instructions(); got != Instructions {
-		t.Errorf("instructions = %q, want the package's Instructions", got)
+	// A missing query is mcptool's missing_argument.
+	if te := toolErr(t, open(t, testServerEngine(t)), "lookup", `{}`); te.Code != mcptool.CodeMissingArgument || te.Details["argument"] != "query" {
+		t.Errorf("no query: %+v", te)
 	}
 }
