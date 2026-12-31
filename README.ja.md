@@ -21,7 +21,7 @@
 # Homebrew（nlink-jp tap; prebuilt・Developer ID 署名 + notarized・arm64 macOS）
 brew install nlink-jp/tap/doh-lookup
 
-# ソースから（Go 1.27.4+）
+# ソースから（Go 1.27.5+）
 make build      # → dist/doh-lookup
 ```
 
@@ -162,7 +162,7 @@ make e2e        # 実 Cloudflare/Google DoH への live E2E（ネットワーク
 make check      # lint + test + build-all
 ```
 
-Go 1.27.4+。標準ライブラリと、同じ規則で書かれた組織の共通モジュール
+Go 1.27.5+。標準ライブラリと、同じ規則で書かれた組織の共通モジュール
 [nlink-jp/mcp](https://github.com/nlink-jp/mcp)（MCP のプロトコル）と
 [nlink-jp/mcptool](https://github.com/nlink-jp/mcptool)（引数の読み取り・構造化されたエラー・起動）だけを使います。アーキテクチャは [AGENTS.md](AGENTS.md) を参照。
 
